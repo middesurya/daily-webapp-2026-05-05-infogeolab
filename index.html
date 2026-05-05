@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InfoGeoLab — Interactive Information Geometry & Statistical Manifold Laboratory</title>
+<style>
+:root {
+  --bg: #0a0a0f;
+  --surface: #12121a;
+  --surface2: #1a1a28;
+  --border: #2a2a3d;
+  --text: #e8e8f0;
+  --text-dim: #8888aa;
+  --accent: #6366f1;
+  --accent2: #a855f7;
+  --accent3: #06b6d4;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; gap: 1rem; }
+header h1 { font-size: 1.4rem; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+header .subtitle { color: var(--text-dim); font-size: 0.85rem; }
+nav { display: flex; gap: 0.25rem; padding: 0.5rem 2rem; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
+nav button { padding: 0.5rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text-dim); cursor: pointer; font-size: 0.8rem; white-space: nowrap; transition: all 0.2s; }
+nav button:hover { border-color: var(--accent); color: var(--text); }
+nav button.active { background: var(--accent); border-color: var(--accent); color: white; }
+main { flex: 1; padding: 1.5rem 2rem; }
+.module { display: none; }
+.module.active { display: block; }
+.module h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+.module .desc { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 1.5rem; line-height: 1.5; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.2rem; }
+.panel h3 { font-size: 0.9rem; margin-bottom: 0.8rem; color: var(--accent3); }
+canvas { width: 100%; border-radius: 8px; background: var(--bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-bottom: 1rem; align-items: center; }
+.control-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.control-group label { font-size: 0.75rem; color: var(--text-dim); }
+.control-group input[type="range"] { width: 120px; accent-color: var(--accent); }
+.control-group select, .control-group input[type="number"] { padding: 0.3rem 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 0.8rem; }
+button.action { padding: 0.5rem 1rem; background: var(--accent); border: none; border-radius: 6px; color: white; cursor: pointer; font-size: 0.8rem; transition: all 0.2s; }
+button.action:hover { background: var(--accent2); }
+.math { font-family: 'Cambria Math', 'Times New Roman', serif; font-style: italic; color: var(--accent3); }
+.stat-box { background: var(--bg); border-radius: 6px; padding: 0.8rem; margin-top: 0.5rem; font-size: 0.8rem; line-height: 1.6; }
+.stat-box .label { color: var(--text-dim); }
+.stat-box .value { color: var(--accent); font-weight: 600; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.75rem; }
+.legend span { display: flex; align-items: center; gap: 0.3rem; }
+.legend .dot { width: 10px; height: 10px; border-radius: 50%; }
+@media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } .grid-3 { grid-template-columns: 1fr 1fr; } }
+.info-banner { background: linear-gradient(135deg, rgba(99,102,241,0.1), rgba(168,85,247,0.1)); border: 1px solid rgba(99,102,241,0.3); border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem; font-size: 0.82rem; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>InfoGeoLab</h1>
+  <span class="subtitle">Interactive Information Geometry & Statistical Manifold Laboratory</span>
+</header>
+<nav id="nav">
+  <button class="active" data-module="manifold">Statistical Manifolds</button>
+  <button data-module="fisher">Fisher Information</button>
+  <button data-module="geodesic">Geodesics</button>
+  <button data-module="natgrad">Natural Gradient</button>
+  <button data-module="divergence">Divergences</button>
+  <button data-module="expfamily">Exponential Families</button>
+</nav>
+<main id="main"></main>
+</div>
+
+<script>
+// ===== NAVIGATION =====
+const modules = ['manifold','fisher','geodesic','natgrad','divergence','expfamily'];
+let currentModule = 'manifold';
+
+document.getElementById('nav').addEventListener('click', e => {
+  if (e.target.tagName === 'BUTTON') {
+    document.querySelectorAll('#nav button').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    currentModule = e.target.dataset.module;
+    renderModule(currentModule);
+  }
+});
+
+function renderModule(mod) {
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+  switch(mod) {
+    case 'manifold': renderManifold(main); break;
+    case 'fisher': renderFisher(main); break;
+    case 'geodesic': renderGeodesic(main); break;
+    case 'natgrad': renderNatGrad(main); break;
+    case 'divergence': renderDivergence(main); break;
+    case 'expfamily': renderExpFamily(main); break;
+  }
+}
+
+// ===== UTILITY MATH =====
+function gaussian(x, mu, sigma) {
+  return (1/(sigma*Math.sqrt(2*Math.PI))) * Math.exp(-0.5*((x-mu)/sigma)**2);
+}
+
+function fisherGaussian(mu, sigma) {
+  // Fisher info matrix for N(mu, sigma^2): [[1/sigma^2, 0], [0, 2/sigma^2]]
+  return [[1/(sigma*sigma), 0], [0, 2/(sigma*sigma)]];
+}
+
+function klDivGaussian(mu1, s1, mu2, s2) {
+  return Math.log(s2/s1) + (s1*s1 + (mu1-mu2)**2)/(2*s2*s2) - 0.5;
+}
+
+function drawAxes(ctx, w, h, xmin, xmax, ymin, ymax, xlabel, ylabel) {
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  // x-axis
+  let y0 = h - ((0 - ymin)/(ymax - ymin))*h;
+  if (y0 > 0 && y0 < h) { ctx.moveTo(0, y0); ctx.lineTo(w, y0); }
+  // y-axis
+  let x0 = ((0 - xmin)/(xmax - xmin))*w;
+  if (x0 > 0 && x0 < w) { ctx.moveTo(x0, 0); ctx.lineTo(x0, h); }
+  ctx.stroke();
+  // labels
+  ctx.fillStyle = '#666';
+  ctx.font = '11px Inter, sans-serif';
+  if (xlabel) ctx.fillText(xlabel, w - 30, y0 > 0 && y0 < h ? y0 - 5 : h - 5);
+  if (ylabel) ctx.fillText(ylabel, x0 > 0 && x0 < w ? x0 + 5 : 5, 15);
+}
+
+function mapX(x, xmin, xmax, w) { return ((x - xmin)/(xmax - xmin))*w; }
+function mapY(y, ymin, ymax, h) { return h - ((y - ymin)/(ymax - ymin))*h; }
+
+// ===== MODULE 1: STATISTICAL MANIFOLDS =====
+function renderManifold(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Statistical Manifold Explorer</h2>
+      <div class="desc">A statistical manifold is a smooth manifold where each point represents a probability distribution. 
+      The Gaussian family N(μ, σ²) forms a 2D manifold — the upper half-plane — equipped with the Fisher information metric, 
+      making it a Riemannian manifold isometric to the Poincaré half-plane (hyperbolic geometry!).</div>
+      <div class="info-banner">
+        <strong>Key Insight:</strong> The space of Gaussian distributions with the Fisher metric is isometric to hyperbolic space H². 
+        The metric ds² = (1/σ²)dμ² + (2/σ²)dσ² gives constant negative curvature κ = -1/2. 
+        This means "nearby" distributions (in information-theoretic sense) can be very different from "nearby" in Euclidean parameter space.
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Gaussian Manifold (Upper Half-Plane)</h3>
+          <div class="controls">
+            <div class="control-group">
+              <label>Click to place distributions</label>
+            </div>
+            <div class="control-group">
+              <label>Show: </label>
+              <select id="manifold-show">
+                <option value="metric">Metric tensor field</option>
+                <option value="curvature">Gaussian curvature</option>
+                <option value="geodesics">Sample geodesics</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="manifold-canvas" width="560" height="400"></canvas>
+          <div class="legend">
+            <span><span class="dot" style="background:#6366f1"></span> Distribution point (μ, σ)</span>
+            <span><span class="dot" style="background:#f59e0b"></span> Metric ellipse</span>
+            <span><span class="dot" style="background:#10b981"></span> Geodesic</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Distribution at Selected Point</h3>
+          <canvas id="manifold-dist" width="560" height="200"></canvas>
+          <div class="stat-box" id="manifold-stats">
+            <div><span class="label">Point (μ, σ): </span><span class="value" id="ms-point">(0, 1)</span></div>
+            <div><span class="label">Fisher metric g: </span><span class="value" id="ms-fisher">[[1, 0], [0, 2]]</span></div>
+            <div><span class="label">Sectional curvature: </span><span class="value" id="ms-curvature">κ = -0.5</span></div>
+            <div><span class="label">Volume element: </span><span class="value" id="ms-volume">√det(g) = √2</span></div>
+          </div>
+          <h3 style="margin-top:1rem">Mathematical Background</h3>
+          <div class="stat-box">
+            <div>The Fisher information metric on the Gaussian manifold:</div>
+            <div style="margin:0.5rem 0; color:var(--accent3); font-family:monospace">
+              g(μ,σ) = [[1/σ², 0], [0, 2/σ²]]
+            </div>
+            <div>This makes the parameter space (μ, σ) with σ > 0 into a Riemannian manifold with constant negative curvature κ = -1/2.</div>
+            <div style="margin-top:0.5rem">Geodesics are semicircles and vertical lines in the (μ, σ) half-plane — exactly like in the Poincaré upper half-plane model of hyperbolic geometry.</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('manifold-canvas');
+  const ctx = canvas.getContext('2d');
+  const distCanvas = document.getElementById('manifold-dist');
+  const distCtx = distCanvas.getContext('2d');
+  let points = [{mu: 0, sigma: 1}, {mu: 2, sigma: 1.5}, {mu: -1, sigma: 0.5}];
+  let selectedIdx = 0;
+
+  // Manifold bounds: mu in [-5, 5], sigma in [0.1, 4]
+  const muMin = -5, muMax = 5, sigMin = 0.1, sigMax = 4;
+
+  function drawManifold() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    
+    const showMode = document.getElementById('manifold-show').value;
+    
+    // Draw background metric intensity
+    if (showMode === 'metric' || showMode === 'curvature') {
+      const imgData = ctx.createImageData(w, h);
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const sigma = sigMax - (py/h)*(sigMax - sigMin);
+          let intensity;
+          if (showMode === 'metric') {
+            // det(g) = 2/sigma^4
+            intensity = Math.min(1, 0.3 * (2/(sigma*sigma*sigma*sigma)) / 50);
+          } else {
+            // curvature is constant -0.5 for Gaussian, but show metric magnitude
+            intensity = Math.min(1, 0.2/(sigma*sigma));
+          }
+          const idx = (py * w + px) * 4;
+          if (showMode === 'metric') {
+            imgData.data[idx] = Math.floor(99 * intensity);
+            imgData.data[idx+1] = Math.floor(102 * intensity);
+            imgData.data[idx+2] = Math.floor(241 * intensity);
+          } else {
+            imgData.data[idx] = Math.floor(168 * intensity);
+            imgData.data[idx+1] = Math.floor(85 * intensity);
+            imgData.data[idx+2] = Math.floor(247 * intensity);
+          }
+          imgData.data[idx+3] = 80;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // Draw sample geodesics
+    if (showMode === 'geodesics') {
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 1.5;
+      // Geodesics in Poincaré half-plane: semicircles centered on x-axis, or vertical lines
+      for (let cx = -4; cx <= 4; cx += 1.5) {
+        for (let r = 0.5; r <= 3; r += 1) {
+          ctx.beginPath();
+          for (let t = 0.05; t < Math.PI - 0.05; t += 0.02) {
+            const mu = cx + r * Math.cos(t);
+            const sigma = r * Math.sin(t);
+            if (sigma < sigMin || sigma > sigMax) continue;
+            const px = ((mu - muMin)/(muMax - muMin))*w;
+            const py = h - ((sigma - sigMin)/(sigMax - sigMin))*h;
+            if (t < 0.07) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      }
+      // Vertical geodesics
+      for (let mu = -4; mu <= 4; mu += 2) {
+        ctx.beginPath();
+        const px = ((mu - muMin)/(muMax - muMin))*w;
+        ctx.moveTo(px, 0); ctx.lineTo(px, h);
+        ctx.stroke();
+      }
+    }
+
+    // Draw grid
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 0.5;
+    for (let mu = -4; mu <= 4; mu += 1) {
+      const px = ((mu - muMin)/(muMax - muMin))*w;
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    }
+    for (let sig = 0.5; sig <= 3.5; sig += 0.5) {
+      const py = h - ((sig - sigMin)/(sigMax - sigMin))*h;
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    }
+
+    // Axis labels
+    ctx.fillStyle = '#666';
+    ctx.font = '11px Inter';
+    ctx.fillText('μ →', w - 25, h - 5);
+    ctx.fillText('σ ↑', 5, 15);
+    for (let mu = -4; mu <= 4; mu += 2) {
+      const px = ((mu - muMin)/(muMax - muMin))*w;
+      ctx.fillText(mu.toString(), px - 5, h - 5);
+    }
+    for (let sig = 1; sig <= 3; sig += 1) {
+      const py = h - ((sig - sigMin)/(sigMax - sigMin))*h;
+      ctx.fillText(sig.toString(), 5, py + 4);
+    }
+
+    // Draw metric ellipses at points
+    points.forEach((p, i) => {
+      const px = ((p.mu - muMin)/(muMax - muMin))*w;
+      const py = h - ((p.sigma - sigMin)/(sigMax - sigMin))*h;
+      
+      // Metric ellipse: axes proportional to sqrt(g^{ii})
+      const gMu = 1/(p.sigma*p.sigma);
+      const gSig = 2/(p.sigma*p.sigma);
+      const scaleX = 15 / Math.sqrt(gMu);
+      const scaleY = 15 / Math.sqrt(gSig);
+      
+      ctx.strokeStyle = i === selectedIdx ? '#f59e0b' : '#f59e0b88';
+      ctx.lineWidth = i === selectedIdx ? 2 : 1;
+      ctx.beginPath();
+      for (let t = 0; t <= 2*Math.PI; t += 0.05) {
+        const ex = px + scaleX * Math.cos(t);
+        const ey = py + scaleY * Math.sin(t);
+        if (t === 0) ctx.moveTo(ex, ey);
+        else ctx.lineTo(ex, ey);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Point
+      ctx.fillStyle = i === selectedIdx ? '#6366f1' : '#6366f199';
+      ctx.beginPath();
+      ctx.arc(px, py, i === selectedIdx ? 6 : 4, 0, 2*Math.PI);
+      ctx.fill();
+    });
+  }
+
+  function drawDist() {
+    const w = distCanvas.width, h = distCanvas.height;
+    distCtx.clearRect(0, 0, w, h);
+    const p = points[selectedIdx];
+    
+    const xmin = p.mu - 4*p.sigma, xmax = p.mu + 4*p.sigma;
+    const ymax = gaussian(p.mu, p.mu, p.sigma) * 1.2;
+    
+    drawAxes(distCtx, w, h, xmin, xmax, 0, ymax, 'x', 'p(x)');
+    
+    // Draw PDF
+    distCtx.strokeStyle = '#6366f1';
+    distCtx.lineWidth = 2;
+    distCtx.beginPath();
+    for (let px = 0; px < w; px++) {
+      const x = xmin + (px/w)*(xmax - xmin);
+      const y = gaussian(x, p.mu, p.sigma);
+      const py = h - (y/ymax)*h;
+      if (px === 0) distCtx.moveTo(px, py);
+      else distCtx.lineTo(px, py);
+    }
+    distCtx.stroke();
+    
+    // Fill
+    distCtx.fillStyle = 'rgba(99,102,241,0.15)';
+    distCtx.lineTo(w, h); distCtx.lineTo(0, h); distCtx.closePath(); distCtx.fill();
+    
+    // Label
+    distCtx.fillStyle = '#aaa';
+    distCtx.font = '12px Inter';
+    distCtx.fillText(`N(${p.mu.toFixed(2)}, ${(p.sigma**2).toFixed(2)})`, 10, 20);
+  }
+
+  function updateStats() {
+    const p = points[selectedIdx];
+    document.getElementById('ms-point').textContent = `(${p.mu.toFixed(2)}, ${p.sigma.toFixed(2)})`;
+    const g = fisherGaussian(p.mu, p.sigma);
+    document.getElementById('ms-fisher').textContent = `[[${g[0][0].toFixed(3)}, 0], [0, ${g[1][1].toFixed(3)}]]`;
+    document.getElementById('ms-curvature').textContent = `κ = -0.500 (constant)`;
+    document.getElementById('ms-volume').textContent = `√det(g) = ${Math.sqrt(g[0][0]*g[1][1]).toFixed(3)}`;
+  }
+
+  canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const py = (e.clientY - rect.top) * (canvas.height / rect.height);
+    const mu = muMin + (px/canvas.width)*(muMax - muMin);
+    const sigma = sigMax - (py/canvas.height)*(sigMax - sigMin);
+    if (sigma > sigMin) {
+      points.push({mu, sigma});
+      selectedIdx = points.length - 1;
+      drawManifold(); drawDist(); updateStats();
+    }
+  });
+
+  document.getElementById('manifold-show').addEventListener('change', () => { drawManifold(); });
+
+  drawManifold(); drawDist(); updateStats();
+}
+
+// ===== MODULE 2: FISHER INFORMATION =====
+function renderFisher(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Fisher Information Calculator</h2>
+      <div class="desc">The Fisher Information Matrix (FIM) quantifies how much information data carries about model parameters. 
+      It defines the metric tensor on the statistical manifold and determines the Cramér-Rao bound — the minimum variance of any unbiased estimator.</div>
+      <div class="info-banner">
+        <strong>Definition:</strong> I(θ)ᵢⱼ = E[∂logp(x|θ)/∂θᵢ · ∂logp(x|θ)/∂θⱼ] = -E[∂²logp(x|θ)/∂θᵢ∂θⱼ]<br>
+        The FIM is always positive semi-definite and transforms as a (0,2)-tensor under reparameterization.
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Fisher Information Heatmap</h3>
+          <div class="controls">
+            <div class="control-group">
+              <label>Distribution Family</label>
+              <select id="fisher-family">
+                <option value="gaussian">Gaussian N(μ, σ²)</option>
+                <option value="exponential">Exponential(λ)</option>
+                <option value="beta">Beta(α, β)</option>
+                <option value="gamma">Gamma(α, β)</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label>Parameter 1</label>
+              <input type="range" id="fisher-p1" min="0.1" max="5" step="0.1" value="1">
+              <span id="fisher-p1-val">1.0</span>
+            </div>
+            <div class="control-group">
+              <label>Parameter 2</label>
+              <input type="range" id="fisher-p2" min="0.1" max="5" step="0.1" value="1">
+              <span id="fisher-p2-val">1.0</span>
+            </div>
+          </div>
+          <canvas id="fisher-canvas" width="560" height="350"></canvas>
+        </div>
+        <div class="panel">
+          <h3>Fisher Matrix & Properties</h3>
+          <div class="stat-box" id="fisher-details">
+            <div><span class="label">Family: </span><span class="value">Gaussian</span></div>
+            <div><span class="label">Parameters: </span><span class="value">μ = 1.0, σ = 1.0</span></div>
+            <div><span class="label">FIM: </span></div>
+            <div style="font-family:monospace; margin:0.5rem 0; color:var(--accent3)">
+              I(θ) = [[I₁₁, I₁₂], [I₂₁, I₂₂]]
+            </div>
+            <div><span class="label">det(I): </span><span class="value" id="fisher-det">2.0</span></div>
+            <div><span class="label">Eigenvalues: </span><span class="value" id="fisher-eig">[1.0, 2.0]</span></div>
+            <div><span class="label">Cramér-Rao Bound: </span><span class="value" id="fisher-crb">Var(θ̂) ≥ I⁻¹</span></div>
+          </div>
+          <h3 style="margin-top:1rem">Cramér-Rao Ellipse</h3>
+          <canvas id="fisher-ellipse" width="560" height="250"></canvas>
+          <div class="stat-box">
+            <div>The Cramér-Rao ellipse shows the minimum variance region for unbiased estimators. 
+            Larger FIM → smaller ellipse → more precise estimation possible.</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('fisher-canvas');
+  const ctx = canvas.getContext('2d');
+  const ellipseCanvas = document.getElementById('fisher-ellipse');
+  const ectx = ellipseCanvas.getContext('2d');
+
+  function computeFisher(family, p1, p2) {
+    switch(family) {
+      case 'gaussian': return { matrix: [[1/(p2*p2), 0],[0, 2/(p2*p2)]], params: ['μ','σ'], det: 2/(p2**4), eigs: [1/(p2*p2), 2/(p2*p2)] };
+      case 'exponential': return { matrix: [[1/(p1*p1)]], params: ['λ'], det: 1/(p1*p1), eigs: [1/(p1*p1)] };
+      case 'beta': {
+        const psi1a = trigamma(p1), psi1b = trigamma(p2), psi1ab = trigamma(p1+p2);
+        const i11 = psi1a - psi1ab, i22 = psi1b - psi1ab, i12 = -psi1ab;
+        return { matrix: [[i11, i12],[i12, i22]], params: ['α','β'], det: i11*i22-i12*i12, eigs: eigenvalues2x2(i11,i12,i12,i22) };
+      }
+      case 'gamma': {
+        const psi1a = trigamma(p1);
+        const i11 = psi1a, i12 = -1/p2, i22 = p1/(p2*p2);
+        return { matrix: [[i11, i12],[i12, i22]], params: ['α','β'], det: i11*i22-i12*i12, eigs: eigenvalues2x2(i11,i12,i12,i22) };
+      }
+    }
+  }
+
+  function trigamma(x) {
+    // Approximation of trigamma function
+    let result = 0;
+    while (x < 6) { result += 1/(x*x); x++; }
+    result += 1/x + 1/(2*x*x) + 1/(6*x*x*x) - 1/(30*x**5) + 1/(42*x**7);
+    return result;
+  }
+
+  function eigenvalues2x2(a,b,c,d) {
+    const tr = a + d;
+    const det = a*d - b*c;
+    const disc = Math.sqrt(Math.max(0, tr*tr - 4*det));
+    return [(tr + disc)/2, (tr - disc)/2];
+  }
+
+  function drawFisherHeatmap() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const family = document.getElementById('fisher-family').value;
+    
+    // Draw how FIM changes across parameter space
+    const imgData = ctx.createImageData(w, h);
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        let p1 = 0.1 + (px/w)*4.9;
+        let p2 = 0.1 + (1 - py/h)*4.9;
+        let info;
+        try { info = computeFisher(family, p1, p2); } catch(e) { continue; }
+        let intensity = Math.min(1, Math.log(1 + Math.abs(info.det))/5);
+        const idx = (py*w+px)*4;
+        imgData.data[idx] = Math.floor(6 + 93*intensity);
+        imgData.data[idx+1] = Math.floor(182*(1-intensity*0.5));
+        imgData.data[idx+2] = Math.floor(212*intensity + 50);
+        imgData.data[idx+3] = 200;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    
+    // Mark current point
+    const p1 = parseFloat(document.getElementById('fisher-p1').value);
+    const p2 = parseFloat(document.getElementById('fisher-p2').value);
+    const cpx = ((p1 - 0.1)/4.9)*w;
+    const cpy = (1 - (p2 - 0.1)/4.9)*h;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cpx, cpy, 8, 0, 2*Math.PI); ctx.stroke();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.arc(cpx, cpy, 4, 0, 2*Math.PI); ctx.fill();
+    
+    // Axes
+    ctx.fillStyle = '#888';
+    ctx.font = '11px Inter';
+    ctx.fillText('param₁ →', w - 60, h - 5);
+    ctx.fillText('param₂ ↑', 5, 15);
+    ctx.fillText('det(FIM) intensity', w/2 - 50, 15);
+  }
+
+  function drawCRBEllipse() {
+    const w = ellipseCanvas.width, h = ellipseCanvas.height;
+    ectx.clearRect(0, 0, w, h);
+    const family = document.getElementById('fisher-family').value;
+    const p1 = parseFloat(document.getElementById('fisher-p1').value);
+    const p2 = parseFloat(document.getElementById('fisher-p2').value);
+    const info = computeFisher(family, p1, p2);
+    
+    if (info.matrix.length === 1) {
+      // 1D case: draw variance line
+      const crb = 1/info.matrix[0][0];
+      ectx.fillStyle = '#666';
+      ectx.font = '12px Inter';
+      ectx.fillText(`CRB: Var(λ̂) ≥ ${crb.toFixed(4)}`, 20, h/2);
+      ectx.fillText(`= λ² = ${(p1*p1).toFixed(4)}`, 20, h/2 + 20);
+      return;
+    }
+    
+    // 2D: draw inverse FIM ellipse (CRB ellipse)
+    const [[a,b],[c,d]] = info.matrix;
+    const det = a*d - b*c;
+    if (det <= 0) return;
+    // Inverse
+    const inv = [[d/det, -b/det],[-c/det, a/det]];
+    
+    const cx = w/2, cy = h/2;
+    const scale = Math.min(w, h) * 0.3;
+    
+    // Draw axes
+    ectx.strokeStyle = '#333';
+    ectx.beginPath(); ectx.moveTo(0, cy); ectx.lineTo(w, cy); ectx.stroke();
+    ectx.beginPath(); ectx.moveTo(cx, 0); ectx.lineTo(cx, h); ectx.stroke();
+    
+    // Draw ellipse from inverse FIM
+    ectx.strokeStyle = '#6366f1';
+    ectx.lineWidth = 2;
+    ectx.beginPath();
+    for (let t = 0; t <= 2*Math.PI; t += 0.02) {
+      const x = Math.cos(t);
+      const y = Math.sin(t);
+      // Transform by sqrt of inverse FIM (simplified for diagonal-dominant)
+      const ex = cx + scale * (Math.sqrt(Math.abs(inv[0][0]))*x + (inv[0][1]/Math.sqrt(Math.abs(inv[0][0])+0.001))*y);
+      const ey = cy - scale * ((inv[1][0]/Math.sqrt(Math.abs(inv[1][1])+0.001))*x + Math.sqrt(Math.abs(inv[1][1]))*y);
+      if (t === 0) ectx.moveTo(ex, ey);
+      else ectx.lineTo(ex, ey);
+    }
+    ectx.closePath();
+    ectx.stroke();
+    ectx.fillStyle = 'rgba(99,102,241,0.1)';
+    ectx.fill();
+    
+    // Labels
+    ectx.fillStyle = '#aaa';
+    ectx.font = '11px Inter';
+    ectx.fillText(`Δ${info.params[0]}`, w - 30, cy - 5);
+    ectx.fillText(`Δ${info.params[1]}`, cx + 5, 15);
+    ectx.fillText('Cramér-Rao Lower Bound Ellipse', 10, 15);
+  }
+
+  function updateFisherStats() {
+    const family = document.getElementById('fisher-family').value;
+    const p1 = parseFloat(document.getElementById('fisher-p1').value);
+    const p2 = parseFloat(document.getElementById('fisher-p2').value);
+    const info = computeFisher(family, p1, p2);
+    document.getElementById('fisher-det').textContent = info.det.toFixed(6);
+    document.getElementById('fisher-eig').textContent = `[${info.eigs.map(e => e.toFixed(4)).join(', ')}]`;
+    document.getElementById('fisher-p1-val').textContent = p1.toFixed(1);
+    document.getElementById('fisher-p2-val').textContent = p2.toFixed(1);
+  }
+
+  ['fisher-family','fisher-p1','fisher-p2'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+      drawFisherHeatmap(); drawCRBEllipse(); updateFisherStats();
+    });
+  });
+
+  drawFisherHeatmap(); drawCRBEllipse(); updateFisherStats();
+}
+
+// ===== MODULE 3: GEODESICS =====
+function renderGeodesic(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Geodesic Pathfinder</h2>
+      <div class="desc">Geodesics on a statistical manifold are the "straightest" paths between distributions. 
+      On the Gaussian manifold (with Fisher metric), geodesics are semicircles in the (μ, σ) half-plane — 
+      exactly as in hyperbolic geometry. The geodesic distance gives the "information distance" between distributions.</div>
+      <div class="info-banner">
+        <strong>Rao Distance:</strong> d(p₁, p₂) = √2 · arcosh(1 + (μ₁-μ₂)² + 2(σ₁-σ₂)²) / (2σ₁σ₂))  — for Gaussians.<br>
+        This is the length of the geodesic and represents the intrinsic information-theoretic distance between two distributions.
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Geodesic on Gaussian Manifold</h3>
+          <div class="controls">
+            <div class="control-group"><label>μ₁</label><input type="range" id="geo-mu1" min="-4" max="4" step="0.1" value="-2"><span id="geo-mu1-v">-2</span></div>
+            <div class="control-group"><label>σ₁</label><input type="range" id="geo-s1" min="0.2" max="3.5" step="0.1" value="0.5"><span id="geo-s1-v">0.5</span></div>
+            <div class="control-group"><label>μ₂</label><input type="range" id="geo-mu2" min="-4" max="4" step="0.1" value="2"><span id="geo-mu2-v">2</span></div>
+            <div class="control-group"><label>σ₂</label><input type="range" id="geo-s2" min="0.2" max="3.5" step="0.1" value="2"><span id="geo-s2-v">2</span></div>
+          </div>
+          <canvas id="geo-canvas" width="560" height="400"></canvas>
+          <div class="legend">
+            <span><span class="dot" style="background:#ef4444"></span> Euclidean path</span>
+            <span><span class="dot" style="background:#10b981"></span> Geodesic (Fisher)</span>
+            <span><span class="dot" style="background:#f59e0b"></span> Midpoint</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Distributions Along Geodesic</h3>
+          <canvas id="geo-dists" width="560" height="250"></canvas>
+          <div class="stat-box" id="geo-stats">
+            <div><span class="label">Rao distance: </span><span class="value" id="geo-rao">—</span></div>
+            <div><span class="label">Euclidean distance: </span><span class="value" id="geo-eucl">—</span></div>
+            <div><span class="label">KL(p₁‖p₂): </span><span class="value" id="geo-kl12">—</span></div>
+            <div><span class="label">KL(p₂‖p₁): </span><span class="value" id="geo-kl21">—</span></div>
+            <div><span class="label">Geodesic midpoint: </span><span class="value" id="geo-mid">—</span></div>
+          </div>
+          <h3 style="margin-top:1rem">Comparison: Euclidean vs Information Distance</h3>
+          <div class="stat-box">
+            <div>Notice how the geodesic curves through regions of lower Fisher information (larger σ), 
+            because "traveling" through high-variance distributions is "cheaper" in information-geometric terms. 
+            This is analogous to how light bends in curved spacetime!</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('geo-canvas');
+  const ctx = canvas.getContext('2d');
+  const distCanvas = document.getElementById('geo-dists');
+  const dctx = distCanvas.getContext('2d');
+  const muMin=-5, muMax=5, sigMin=0.1, sigMax=4;
+
+  function raoDistance(mu1, s1, mu2, s2) {
+    const arg = 1 + ((mu1-mu2)**2 + 2*(s1-s2)**2)/(2*s1*s2);
+    return Math.sqrt(2) * Math.acosh(Math.max(1, arg));
+  }
+
+  function computeGeodesic(mu1, s1, mu2, s2, nPoints=100) {
+    // For Gaussian manifold, use the Poincaré half-plane model
+    // Transform to half-plane coordinates: (x,y) = (mu, sigma*sqrt(2))
+    const y1 = s1 * Math.SQRT2, y2 = s2 * Math.SQRT2;
+    const x1 = mu1, x2 = mu2;
+    
+    let points = [];
+    if (Math.abs(x1 - x2) < 0.01) {
+      // Vertical geodesic
+      for (let i = 0; i <= nPoints; i++) {
+        const t = i/nPoints;
+        const y = y1 * Math.exp(t * Math.log(y2/y1));
+        points.push({mu: x1, sigma: y/Math.SQRT2});
+      }
+    } else {
+      // Semicircle geodesic: find center on x-axis and radius
+      const cx = (x1+x2)/2 + (y1*y1 - y2*y2)/(2*(x2-x1));
+      const r = Math.sqrt((x1-cx)**2 + y1*y1);
+      const a1 = Math.atan2(y1, x1-cx);
+      const a2 = Math.atan2(y2, x2-cx);
+      for (let i = 0; i <= nPoints; i++) {
+        const t = i/nPoints;
+        const angle = a1 + t*(a2 - a1);
+        const x = cx + r*Math.cos(angle);
+        const y = r*Math.sin(angle);
+        if (y > 0) points.push({mu: x, sigma: y/Math.SQRT2});
+      }
+    }
+    return points;
+  }
+
+  function draw() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const mu1 = parseFloat(document.getElementById('geo-mu1').value);
+    const s1 = parseFloat(document.getElementById('geo-s1').value);
+    const mu2 = parseFloat(document.getElementById('geo-mu2').value);
+    const s2 = parseFloat(document.getElementById('geo-s2').value);
+
+    // Background grid
+    ctx.strokeStyle = '#1a1a28';
+    ctx.lineWidth = 0.5;
+    for (let mu = -4; mu <= 4; mu++) {
+      const px = mapX(mu, muMin, muMax, w);
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    }
+    for (let sig = 0.5; sig <= 3.5; sig += 0.5) {
+      const py = mapY(sig, sigMin, sigMax, h);
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    }
+
+    // Euclidean path (straight line)
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5,5]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(mu1,muMin,muMax,w), mapY(s1,sigMin,sigMax,h));
+    ctx.lineTo(mapX(mu2,muMin,muMax,w), mapY(s2,sigMin,sigMax,h));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Geodesic
+    const geoPoints = computeGeodesic(mu1, s1, mu2, s2);
+    if (geoPoints.length > 1) {
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      geoPoints.forEach((p, i) => {
+        const px = mapX(p.mu, muMin, muMax, w);
+        const py = mapY(p.sigma, sigMin, sigMax, h);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      // Midpoint
+      const mid = geoPoints[Math.floor(geoPoints.length/2)];
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(mapX(mid.mu,muMin,muMax,w), mapY(mid.sigma,sigMin,sigMax,h), 6, 0, 2*Math.PI);
+      ctx.fill();
+      document.getElementById('geo-mid').textContent = `(${mid.mu.toFixed(2)}, ${mid.sigma.toFixed(2)})`;
+    }
+
+    // Endpoints
+    ctx.fillStyle = '#6366f1';
+    ctx.beginPath();
+    ctx.arc(mapX(mu1,muMin,muMax,w), mapY(s1,sigMin,sigMax,h), 7, 0, 2*Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#a855f7';
+    ctx.beginPath();
+    ctx.arc(mapX(mu2,muMin,muMax,w), mapY(s2,sigMin,sigMax,h), 7, 0, 2*Math.PI);
+    ctx.fill();
+
+    // Labels
+    ctx.fillStyle = '#888';
+    ctx.font = '11px Inter';
+    ctx.fillText('μ →', w-25, h-5);
+    ctx.fillText('σ ↑', 5, 15);
+    ctx.fillText('p₁', mapX(mu1,muMin,muMax,w)+10, mapY(s1,sigMin,sigMax,h));
+    ctx.fillText('p₂', mapX(mu2,muMin,muMax,w)+10, mapY(s2,sigMin,sigMax,h));
+
+    // Update stats
+    const rao = raoDistance(mu1, s1, mu2, s2);
+    const eucl = Math.sqrt((mu1-mu2)**2 + (s1-s2)**2);
+    document.getElementById('geo-rao').textContent = rao.toFixed(4);
+    document.getElementById('geo-eucl').textContent = eucl.toFixed(4);
+    document.getElementById('geo-kl12').textContent = klDivGaussian(mu1,s1,mu2,s2).toFixed(4);
+    document.getElementById('geo-kl21').textContent = klDivGaussian(mu2,s2,mu1,s1).toFixed(4);
+    document.getElementById('geo-mu1-v').textContent = mu1.toFixed(1);
+    document.getElementById('geo-s1-v').textContent = s1.toFixed(1);
+    document.getElementById('geo-mu2-v').textContent = mu2.toFixed(1);
+    document.getElementById('geo-s2-v').textContent = s2.toFixed(1);
+
+    // Draw distributions along geodesic
+    drawGeoDists(geoPoints);
+  }
+
+  function drawGeoDists(geoPoints) {
+    const w = distCanvas.width, h = distCanvas.height;
+    dctx.clearRect(0, 0, w, h);
+    const colors = ['#6366f1','#8b5cf6','#a855f7','#d946ef','#ec4899'];
+    const indices = [0, Math.floor(geoPoints.length*0.25), Math.floor(geoPoints.length*0.5), Math.floor(geoPoints.length*0.75), geoPoints.length-1];
+    const xmin = -6, xmax = 6, ymax = 1.2;
+    
+    drawAxes(dctx, w, h, xmin, xmax, 0, ymax, 'x', 'p(x)');
+    
+    indices.forEach((idx, ci) => {
+      if (idx >= geoPoints.length) return;
+      const p = geoPoints[idx];
+      dctx.strokeStyle = colors[ci];
+      dctx.lineWidth = 1.5;
+      dctx.beginPath();
+      for (let px = 0; px < w; px++) {
+        const x = xmin + (px/w)*(xmax-xmin);
+        const y = gaussian(x, p.mu, p.sigma);
+        const py = h - (y/ymax)*h;
+        if (px === 0) dctx.moveTo(px, py);
+        else dctx.lineTo(px, py);
+      }
+      dctx.stroke();
+    });
+    
+    dctx.fillStyle = '#888';
+    dctx.font = '10px Inter';
+    dctx.fillText('Distributions along geodesic (start → mid → end)', 10, 15);
+  }
+
+  ['geo-mu1','geo-s1','geo-mu2','geo-s2'].forEach(id => {
+    document.getElementById(id).addEventListener('input', draw);
+  });
+  draw();
+}
+
+// ===== MODULE 4: NATURAL GRADIENT =====
+function renderNatGrad(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Natural Gradient Arena</h2>
+      <div class="desc">The natural gradient (Amari, 1998) preconditions the vanilla gradient by the inverse Fisher information matrix: 
+      θ̃ = F⁻¹∇L. This accounts for the geometry of the parameter space, making optimization invariant to reparameterization. 
+      Adam approximates natural gradient — this module shows WHY it works better.</div>
+      <div class="info-banner">
+        <strong>Key Formula:</strong> Natural gradient: Δθ = -η · F(θ)⁻¹ · ∇L(θ)<br>
+        Where F(θ) is the Fisher Information Matrix. This is steepest descent in the distribution space (KL divergence), not parameter space (Euclidean).
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Optimization Comparison</h3>
+          <div class="controls">
+            <div class="control-group"><label>Learning Rate</label><input type="range" id="ng-lr" min="0.001" max="0.5" step="0.001" value="0.05"><span id="ng-lr-v">0.05</span></div>
+            <div class="control-group"><label>Target μ</label><input type="range" id="ng-tmu" min="-3" max="3" step="0.1" value="2"><span id="ng-tmu-v">2</span></div>
+            <div class="control-group"><label>Target σ</label><input type="range" id="ng-ts" min="0.3" max="3" step="0.1" value="0.5"><span id="ng-ts-v">0.5</span></div>
+            <button class="action" id="ng-run">▶ Run Optimization</button>
+            <button class="action" id="ng-reset" style="background:var(--surface);border:1px solid var(--border)">Reset</button>
+          </div>
+          <canvas id="ng-canvas" width="560" height="400"></canvas>
+          <div class="legend">
+            <span><span class="dot" style="background:#ef4444"></span> Vanilla Gradient Descent</span>
+            <span><span class="dot" style="background:#10b981"></span> Natural Gradient Descent</span>
+            <span><span class="dot" style="background:#f59e0b"></span> Target</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Loss Curves</h3>
+          <canvas id="ng-loss" width="560" height="200"></canvas>
+          <div class="stat-box" id="ng-stats">
+            <div><span class="label">Vanilla GD steps: </span><span class="value" id="ng-vgd-steps">0</span></div>
+            <div><span class="label">Natural GD steps: </span><span class="value" id="ng-ngd-steps">0</span></div>
+            <div><span class="label">Speedup: </span><span class="value" id="ng-speedup">—</span></div>
+          </div>
+          <h3 style="margin-top:1rem">Why Natural Gradient Works</h3>
+          <div class="stat-box">
+            <div>In regions with small σ, the Fisher information is LARGE (the manifold is highly curved). 
+            Vanilla GD takes tiny effective steps there because the gradient direction doesn't account for curvature.</div>
+            <div style="margin-top:0.5rem">Natural GD rescales by F⁻¹, giving LARGER steps in highly-informative regions 
+            (small σ) and smaller steps in low-information regions. This is why Adam (which approximates F⁻¹) 
+            converges faster than SGD!</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('ng-canvas');
+  const ctx = canvas.getContext('2d');
+  const lossCanvas = document.getElementById('ng-loss');
+  const lctx = lossCanvas.getContext('2d');
+  
+  const muMin=-4, muMax=4, sigMin=0.1, sigMax=4;
+  let vanillaPath = [], naturalPath = [];
+  let vanillaLoss = [], naturalLoss = [];
+  let animating = false;
+  let animFrame = null;
+
+  function klLoss(mu, sigma, tmu, ts) {
+    return klDivGaussian(mu, sigma, tmu, ts);
+  }
+
+  function klGrad(mu, sigma, tmu, ts) {
+    // Gradient of KL(N(mu,s^2) || N(tmu, ts^2)) w.r.t. mu, sigma
+    const dmu = (mu - tmu)/(ts*ts);
+    const dsig = sigma/(ts*ts) - 1/sigma;
+    return [dmu, dsig];
+  }
+
+  function runOptimization() {
+    const lr = parseFloat(document.getElementById('ng-lr').value);
+    const tmu = parseFloat(document.getElementById('ng-tmu').value);
+    const ts = parseFloat(document.getElementById('ng-ts').value);
+    
+    // Starting point
+    let vmu = -2, vsig = 3;
+    let nmu = -2, nsig = 3;
+    vanillaPath = [{mu: vmu, sigma: vsig}];
+    naturalPath = [{mu: nmu, sigma: nsig}];
+    vanillaLoss = [klLoss(vmu, vsig, tmu, ts)];
+    naturalLoss = [klLoss(nmu, nsig, tmu, ts)];
+    
+    const maxSteps = 300;
+    for (let i = 0; i < maxSteps; i++) {
+      // Vanilla gradient
+      let [gmu, gsig] = klGrad(vmu, vsig, tmu, ts);
+      vmu -= lr * gmu;
+      vsig -= lr * gsig;
+      vsig = Math.max(0.1, vsig);
+      vanillaPath.push({mu: vmu, sigma: vsig});
+      vanillaLoss.push(klLoss(vmu, vsig, tmu, ts));
+      
+      // Natural gradient: multiply by F^{-1} = [[sigma^2, 0], [0, sigma^2/2]]
+      [gmu, gsig] = klGrad(nmu, nsig, tmu, ts);
+      const ngmu = nsig*nsig * gmu;
+      const ngsig = (nsig*nsig/2) * gsig;
+      nmu -= lr * ngmu;
+      nsig -= lr * ngsig;
+      nsig = Math.max(0.1, nsig);
+      naturalPath.push({mu: nmu, sigma: nsig});
+      naturalLoss.push(klLoss(nmu, nsig, tmu, ts));
+    }
+    
+    // Animate
+    animating = true;
+    let frame = 0;
+    function animate() {
+      frame = Math.min(frame + 2, maxSteps);
+      drawPaths(frame, tmu, ts);
+      drawLoss(frame);
+      updateNGStats(frame);
+      if (frame < maxSteps && animating) {
+        animFrame = requestAnimationFrame(animate);
+      }
+    }
+    if (animFrame) cancelAnimationFrame(animFrame);
+    animate();
+  }
+
+  function drawPaths(frame, tmu, ts) {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    
+    // KL divergence heatmap background
+    const imgData = ctx.createImageData(w, h);
+    for (let py = 0; py < h; py += 2) {
+      for (let px = 0; px < w; px += 2) {
+        const mu = muMin + (px/w)*(muMax-muMin);
+        const sig = sigMax - (py/h)*(sigMax-sigMin);
+        if (sig <= 0.1) continue;
+        const kl = klLoss(mu, sig, tmu, ts);
+        const intensity = Math.min(1, kl/10);
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+          const idx = ((py+dy)*w+(px+dx))*4;
+          imgData.data[idx] = Math.floor(20 + 30*intensity);
+          imgData.data[idx+1] = Math.floor(10 + 20*intensity);
+          imgData.data[idx+2] = Math.floor(40 + 60*intensity);
+          imgData.data[idx+3] = 100;
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    
+    // Vanilla path
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= Math.min(frame, vanillaPath.length-1); i++) {
+      const p = vanillaPath[i];
+      const px = mapX(p.mu, muMin, muMax, w);
+      const py = mapY(p.sigma, sigMin, sigMax, h);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    
+    // Natural path
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= Math.min(frame, naturalPath.length-1); i++) {
+      const p = naturalPath[i];
+      const px = mapX(p.mu, muMin, muMax, w);
+      const py = mapY(p.sigma, sigMin, sigMax, h);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    
+    // Target
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(mapX(tmu, muMin, muMax, w), mapY(ts, sigMin, sigMax, h), 8, 0, 2*Math.PI);
+    ctx.fill();
+    
+    // Current positions
+    if (frame < vanillaPath.length) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(mapX(vanillaPath[frame].mu, muMin, muMax, w), mapY(vanillaPath[frame].sigma, sigMin, sigMax, h), 5, 0, 2*Math.PI);
+      ctx.fill();
+    }
+    if (frame < naturalPath.length) {
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(mapX(naturalPath[frame].mu, muMin, muMax, w), mapY(naturalPath[frame].sigma, sigMin, sigMax, h), 5, 0, 2*Math.PI);
+      ctx.fill();
+    }
+    
+    ctx.fillStyle = '#888'; ctx.font = '11px Inter';
+    ctx.fillText('μ →', w-25, h-5); ctx.fillText('σ ↑', 5, 15);
+  }
+
+  function drawLoss(frame) {
+    const w = lossCanvas.width, h = lossCanvas.height;
+    lctx.clearRect(0, 0, w, h);
+    const maxLoss = Math.max(vanillaLoss[0], naturalLoss[0], 1);
+    
+    // Vanilla loss
+    lctx.strokeStyle = '#ef4444';
+    lctx.lineWidth = 2;
+    lctx.beginPath();
+    for (let i = 0; i <= Math.min(frame, vanillaLoss.length-1); i++) {
+      const px = (i/300)*w;
+      const py = h - (Math.min(vanillaLoss[i], maxLoss)/maxLoss)*h*0.9;
+      if (i === 0) lctx.moveTo(px, py); else lctx.lineTo(px, py);
+    }
+    lctx.stroke();
+    
+    // Natural loss
+    lctx.strokeStyle = '#10b981';
+    lctx.lineWidth = 2;
+    lctx.beginPath();
+    for (let i = 0; i <= Math.min(frame, naturalLoss.length-1); i++) {
+      const px = (i/300)*w;
+      const py = h - (Math.min(naturalLoss[i], maxLoss)/maxLoss)*h*0.9;
+      if (i === 0) lctx.moveTo(px, py); else lctx.lineTo(px, py);
+    }
+    lctx.stroke();
+    
+    lctx.fillStyle = '#888'; lctx.font = '11px Inter';
+    lctx.fillText('Step →', w-40, h-5); lctx.fillText('KL Loss ↑', 5, 15);
+  }
+
+  function updateNGStats(frame) {
+    const eps = 0.01;
+    let vConverged = vanillaLoss.findIndex(l => l < eps);
+    let nConverged = naturalLoss.findIndex(l => l < eps);
+    document.getElementById('ng-vgd-steps').textContent = vConverged > 0 ? vConverged : `>${Math.min(frame, 300)}`;
+    document.getElementById('ng-ngd-steps').textContent = nConverged > 0 ? nConverged : `>${Math.min(frame, 300)}`;
+    if (vConverged > 0 && nConverged > 0) {
+      document.getElementById('ng-speedup').textContent = `${(vConverged/nConverged).toFixed(1)}x faster`;
+    }
+    document.getElementById('ng-lr-v').textContent = document.getElementById('ng-lr').value;
+    document.getElementById('ng-tmu-v').textContent = document.getElementById('ng-tmu').value;
+    document.getElementById('ng-ts-v').textContent = document.getElementById('ng-ts').value;
+  }
+
+  document.getElementById('ng-run').addEventListener('click', runOptimization);
+  document.getElementById('ng-reset').addEventListener('click', () => {
+    animating = false;
+    if (animFrame) cancelAnimationFrame(animFrame);
+    vanillaPath = []; naturalPath = []; vanillaLoss = []; naturalLoss = [];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    lctx.clearRect(0, 0, lossCanvas.width, lossCanvas.height);
+  });
+
+  runOptimization();
+}
+
+// ===== MODULE 5: DIVERGENCES =====
+function renderDivergence(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Divergence Landscape</h2>
+      <div class="desc">Statistical divergences measure "distance" between probability distributions. Unlike true metrics, most divergences are asymmetric. 
+      In information geometry, different divergences correspond to different connections on the statistical manifold — the α-connection family unifies them all.</div>
+      <div class="info-banner">
+        <strong>α-Divergence Family:</strong> D_α(p‖q) = (4/(1-α²)) · (1 - ∫p^((1+α)/2) · q^((1-α)/2) dx)<br>
+        α = 1 → KL(p‖q), α = -1 → KL(q‖p), α = 0 → Hellinger², α → 0 gives symmetric Bhattacharyya.
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Divergence Comparison</h3>
+          <div class="controls">
+            <div class="control-group"><label>Reference μ</label><input type="range" id="div-mu" min="-3" max="3" step="0.1" value="0"><span id="div-mu-v">0</span></div>
+            <div class="control-group"><label>Reference σ</label><input type="range" id="div-sig" min="0.3" max="3" step="0.1" value="1"><span id="div-sig-v">1</span></div>
+            <div class="control-group"><label>Scan over</label>
+              <select id="div-scan">
+                <option value="mu">μ (fixed σ)</option>
+                <option value="sigma">σ (fixed μ)</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="div-canvas" width="560" height="350"></canvas>
+          <div class="legend">
+            <span><span class="dot" style="background:#6366f1"></span> KL(p‖q)</span>
+            <span><span class="dot" style="background:#a855f7"></span> KL(q‖p)</span>
+            <span><span class="dot" style="background:#10b981"></span> Hellinger²</span>
+            <span><span class="dot" style="background:#f59e0b"></span> Jeffreys (symmetric KL)</span>
+            <span><span class="dot" style="background:#06b6d4"></span> Rényi (α=2)</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>α-Divergence Landscape (2D)</h3>
+          <div class="controls">
+            <div class="control-group"><label>α parameter</label><input type="range" id="div-alpha" min="-3" max="3" step="0.1" value="1"><span id="div-alpha-v">1.0</span></div>
+          </div>
+          <canvas id="div-landscape" width="560" height="300"></canvas>
+          <div class="stat-box">
+            <div><span class="label">At α=1: </span> KL(p‖q) forward divergence</div>
+            <div><span class="label">At α=-1: </span> KL(q‖p) reverse divergence</div>
+            <div><span class="label">At α=0: </span> Hellinger distance² (symmetric)</div>
+            <div style="margin-top:0.5rem; color:var(--accent3)">The α-connection ∇^(α) defines parallel transport on the manifold. 
+            The e-connection (α=1) and m-connection (α=-1) are dual — this duality is the heart of information geometry!</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('div-canvas');
+  const ctx = canvas.getContext('2d');
+  const lCanvas = document.getElementById('div-landscape');
+  const lctx = lCanvas.getContext('2d');
+
+  function hellingerSq(mu1, s1, mu2, s2) {
+    const bc = Math.sqrt(2*s1*s2/(s1*s1+s2*s2)) * Math.exp(-0.25*(mu1-mu2)**2/(s1*s1+s2*s2));
+    return 1 - bc;
+  }
+
+  function renyiDiv(mu1, s1, mu2, s2, alpha) {
+    if (Math.abs(alpha - 1) < 0.01) return klDivGaussian(mu1, s1, mu2, s2);
+    // Rényi divergence for Gaussians
+    const sigSq = alpha*s2*s2 + (1-alpha)*s1*s1;
+    if (sigSq <= 0) return Infinity;
+    const term1 = alpha*(mu1-mu2)**2 / (2*sigSq);
+    const term2 = -0.5*Math.log(sigSq / (s1**(2*(1-alpha)) * s2**(2*alpha)));
+    return (term1 + term2)/(alpha - 1);
+  }
+
+  function drawDivergences() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const refMu = parseFloat(document.getElementById('div-mu').value);
+    const refSig = parseFloat(document.getElementById('div-sig').value);
+    const scanMode = document.getElementById('div-scan').value;
+    document.getElementById('div-mu-v').textContent = refMu.toFixed(1);
+    document.getElementById('div-sig-v').textContent = refSig.toFixed(1);
+
+    let xmin, xmax, ymax = 0;
+    const N = 200;
+    let kl12=[], kl21=[], hell=[], jeff=[], renyi=[];
+    
+    for (let i = 0; i < N; i++) {
+      let mu2, s2;
+      if (scanMode === 'mu') {
+        xmin = -4; xmax = 4;
+        mu2 = xmin + (i/N)*(xmax-xmin);
+        s2 = refSig;
+      } else {
+        xmin = 0.2; xmax = 4;
+        mu2 = refMu;
+        s2 = xmin + (i/N)*(xmax-xmin);
+      }
+      kl12.push(klDivGaussian(refMu, refSig, mu2, s2));
+      kl21.push(klDivGaussian(mu2, s2, refMu, refSig));
+      hell.push(hellingerSq(refMu, refSig, mu2, s2));
+      jeff.push(kl12[i] + kl21[i]);
+      renyi.push(Math.max(0, renyiDiv(refMu, refSig, mu2, s2, 2)));
+    }
+    
+    ymax = Math.min(10, Math.max(...kl12, ...kl21, ...jeff, ...renyi) * 1.1);
+    
+    // Axes
+    drawAxes(ctx, w, h, xmin, xmax, 0, ymax, scanMode === 'mu' ? 'μ₂' : 'σ₂', 'D');
+    
+    const colors = ['#6366f1','#a855f7','#10b981','#f59e0b','#06b6d4'];
+    const data = [kl12, kl21, hell, jeff, renyi];
+    
+    data.forEach((d, ci) => {
+      ctx.strokeStyle = colors[ci];
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const px = (i/N)*w;
+        const py = h - (Math.min(d[i], ymax)/ymax)*h;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    });
+  }
+
+  function drawAlphaLandscape() {
+    const w = lCanvas.width, h = lCanvas.height;
+    lctx.clearRect(0, 0, w, h);
+    const alpha = parseFloat(document.getElementById('div-alpha').value);
+    document.getElementById('div-alpha-v').textContent = alpha.toFixed(1);
+    const refMu = parseFloat(document.getElementById('div-mu').value);
+    const refSig = parseFloat(document.getElementById('div-sig').value);
+    
+    // 2D heatmap: mu2 on x-axis, sigma2 on y-axis, color = alpha-divergence
+    const imgData = lctx.createImageData(w, h);
+    const muMin=-4, muMax=4, sigMin2=0.2, sigMax2=4;
+    
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const mu2 = muMin + (px/w)*(muMax-muMin);
+        const s2 = sigMax2 - (py/h)*(sigMax2-sigMin2);
+        let div;
+        if (Math.abs(alpha - 1) < 0.1) div = klDivGaussian(refMu, refSig, mu2, s2);
+        else if (Math.abs(alpha + 1) < 0.1) div = klDivGaussian(mu2, s2, refMu, refSig);
+        else div = Math.max(0, renyiDiv(refMu, refSig, mu2, s2, (1+alpha)/2));
+        
+        const intensity = Math.min(1, div/5);
+        const idx = (py*w+px)*4;
+        imgData.data[idx] = Math.floor(10 + 200*intensity);
+        imgData.data[idx+1] = Math.floor(50*(1-intensity));
+        imgData.data[idx+2] = Math.floor(100*(1-intensity) + 80*intensity);
+        imgData.data[idx+3] = 200;
+      }
+    }
+    lctx.putImageData(imgData, 0, 0);
+    
+    // Mark reference
+    const rpx = ((refMu-muMin)/(muMax-muMin))*w;
+    const rpy = (1-(refSig-sigMin2)/(sigMax2-sigMin2))*h;
+    lctx.strokeStyle = '#fff';
+    lctx.lineWidth = 2;
+    lctx.beginPath(); lctx.arc(rpx, rpy, 6, 0, 2*Math.PI); lctx.stroke();
+    
+    lctx.fillStyle = '#aaa'; lctx.font = '11px Inter';
+    lctx.fillText(`α-divergence (α=${alpha.toFixed(1)})`, 10, 15);
+    lctx.fillText('μ₂ →', w-30, h-5); lctx.fillText('σ₂ ↑', 5, 25);
+  }
+
+  ['div-mu','div-sig','div-scan'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => { drawDivergences(); drawAlphaLandscape(); });
+  });
+  document.getElementById('div-alpha').addEventListener('input', drawAlphaLandscape);
+  
+  drawDivergences(); drawAlphaLandscape();
+}
+
+// ===== MODULE 6: EXPONENTIAL FAMILIES =====
+function renderExpFamily(container) {
+  container.innerHTML = `
+    <div class="module active">
+      <h2>Exponential Family Lab</h2>
+      <div class="desc">Exponential families are the cornerstone of information geometry. They possess dually flat geometry — 
+      a pair of affine coordinate systems (natural parameters η and expectation parameters μ) connected by the Legendre transform. 
+      This dual structure makes them uniquely tractable.</div>
+      <div class="info-banner">
+        <strong>Canonical Form:</strong> p(x|η) = h(x) · exp(η·T(x) - A(η))<br>
+        where A(η) = log partition function (convex), T(x) = sufficient statistics, η = natural parameters.<br>
+        <strong>Legendre duality:</strong> μ = ∇A(η) (expectation params) ↔ η = ∇A*(μ) where A* is convex conjugate.
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Exponential Family Explorer</h3>
+          <div class="controls">
+            <div class="control-group"><label>Family</label>
+              <select id="exp-family">
+                <option value="gaussian">Gaussian</option>
+                <option value="exponential">Exponential</option>
+                <option value="poisson">Poisson</option>
+                <option value="bernoulli">Bernoulli</option>
+              </select>
+            </div>
+            <div class="control-group"><label>η₁ (natural param)</label><input type="range" id="exp-eta1" min="-3" max="3" step="0.05" value="0"><span id="exp-eta1-v">0</span></div>
+            <div class="control-group"><label>η₂ (natural param)</label><input type="range" id="exp-eta2" min="-3" max="-0.1" step="0.05" value="-0.5"><span id="exp-eta2-v">-0.5</span></div>
+          </div>
+          <canvas id="exp-canvas" width="560" height="300"></canvas>
+          <div class="stat-box" id="exp-stats">
+            <div><span class="label">Natural params η: </span><span class="value" id="exp-eta-disp">(0, -0.5)</span></div>
+            <div><span class="label">Expectation params μ: </span><span class="value" id="exp-mu-disp">—</span></div>
+            <div><span class="label">Log-partition A(η): </span><span class="value" id="exp-A">—</span></div>
+            <div><span class="label">Entropy H: </span><span class="value" id="exp-H">—</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Bregman Divergence & Dual Geometry</h3>
+          <canvas id="exp-bregman" width="560" height="250"></canvas>
+          <div class="stat-box">
+            <div style="margin-bottom:0.5rem"><strong style="color:var(--accent3)">Dually Flat Structure</strong></div>
+            <div>In the η-coordinate system, the manifold is flat (zero curvature) w.r.t. the e-connection (∇^(1)).</div>
+            <div>In the μ-coordinate system, it's flat w.r.t. the m-connection (∇^(-1)).</div>
+            <div style="margin-top:0.5rem">The Bregman divergence B_A(η₁‖η₂) = A(η₁) - A(η₂) - ∇A(η₂)·(η₁-η₂) equals the KL divergence for exponential families!</div>
+            <div style="margin-top:0.5rem; color:var(--accent)">This is the deepest result in information geometry: 
+            <em>KL divergence = Bregman divergence of the log-partition function.</em></div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const canvas = document.getElementById('exp-canvas');
+  const ctx = canvas.getContext('2d');
+  const bCanvas = document.getElementById('exp-bregman');
+  const bctx = bCanvas.getContext('2d');
+
+  function getExpFamilyData(family, eta1, eta2) {
+    switch(family) {
+      case 'gaussian': {
+        // η = (μ/σ², -1/(2σ²)), A(η) = -η₁²/(4η₂) - 0.5*log(-2η₂) - 0.5*log(2π)... simplified
+        const sigma2 = -1/(2*eta2);
+        const mu = eta1 * sigma2;
+        const A = mu*mu/(2*sigma2) + 0.5*Math.log(2*Math.PI*sigma2);
+        const H = 0.5*Math.log(2*Math.PI*Math.E*sigma2);
+        return { mu_params: [mu, sigma2], A, H, dist: x => gaussian(x, mu, Math.sqrt(sigma2)), xrange: [-6,6] };
+      }
+      case 'exponential': {
+        const lambda = -eta1; // η = -λ
+        if (lambda <= 0) return null;
+        const A = -Math.log(lambda);
+        const H = 1 - Math.log(lambda);
+        return { mu_params: [1/lambda], A, H, dist: x => x >= 0 ? lambda*Math.exp(-lambda*x) : 0, xrange: [0, 5/lambda] };
+      }
+      case 'poisson': {
+        const lambda = Math.exp(eta1); // η = log(λ)
+        const A = lambda;
+        const H = lambda*(1-Math.log(lambda)) + Math.log(factorial_approx(Math.round(lambda)));
+        return { mu_params: [lambda], A, H, dist: x => Math.exp(x*Math.log(lambda) - lambda - logFactorial(x)), xrange: [0, Math.max(10, lambda*3)], discrete: true };
+      }
+      case 'bernoulli': {
+        const p = 1/(1+Math.exp(-eta1)); // sigmoid
+        const A = Math.log(1 + Math.exp(eta1));
+        const H = -p*Math.log(p+1e-10) - (1-p)*Math.log(1-p+1e-10);
+        return { mu_params: [p], A, H, dist: x => x === 0 ? 1-p : p, xrange: [0, 1], discrete: true };
+      }
+    }
+  }
+
+  function factorial_approx(n) { let r = 1; for(let i = 2; i <= n; i++) r *= i; return r; }
+  function logFactorial(n) { let r = 0; for(let i = 2; i <= n; i++) r += Math.log(i); return r; }
+
+  function drawExpFamily() {
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const family = document.getElementById('exp-family').value;
+    const eta1 = parseFloat(document.getElementById('exp-eta1').value);
+    const eta2 = parseFloat(document.getElementById('exp-eta2').value);
+    document.getElementById('exp-eta1-v').textContent = eta1.toFixed(2);
+    document.getElementById('exp-eta2-v').textContent = eta2.toFixed(2);
+    
+    const data = getExpFamilyData(family, eta1, eta2);
+    if (!data) return;
+    
+    const [xmin, xmax] = data.xrange;
+    let ymax = 0;
+    
+    if (data.discrete) {
+      for (let x = Math.ceil(xmin); x <= Math.floor(xmax); x++) {
+        ymax = Math.max(ymax, data.dist(x));
+      }
+    } else {
+      for (let px = 0; px < w; px++) {
+        const x = xmin + (px/w)*(xmax-xmin);
+        ymax = Math.max(ymax, data.dist(x));
+      }
+    }
+    ymax *= 1.2;
+    
+    drawAxes(ctx, w, h, xmin, xmax, 0, ymax, 'x', 'p(x)');
+    
+    if (data.discrete && family === 'poisson') {
+      ctx.fillStyle = 'rgba(99,102,241,0.6)';
+      for (let x = Math.ceil(xmin); x <= Math.min(Math.floor(xmax), 30); x++) {
+        const px = mapX(x, xmin, xmax, w);
+        const py = mapY(data.dist(x), 0, ymax, h);
+        const barW = Math.max(3, w/(xmax-xmin)*0.6);
+        ctx.fillRect(px - barW/2, py, barW, h - py);
+      }
+    } else if (family === 'bernoulli') {
+      ctx.fillStyle = 'rgba(99,102,241,0.6)';
+      const p = data.mu_params[0];
+      ctx.fillRect(w*0.3, mapY(1-p, 0, ymax, h), 30, h - mapY(1-p, 0, ymax, h));
+      ctx.fillRect(w*0.65, mapY(p, 0, ymax, h), 30, h - mapY(p, 0, ymax, h));
+      ctx.fillStyle = '#aaa'; ctx.font = '11px Inter';
+      ctx.fillText('x=0', w*0.3, h-3); ctx.fillText('x=1', w*0.65, h-3);
+    } else {
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let px = 0; px < w; px++) {
+        const x = xmin + (px/w)*(xmax-xmin);
+        const y = data.dist(x);
+        const py = h - (y/ymax)*h;
+        if (px === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(99,102,241,0.1)';
+      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+    }
+    
+    // Update stats
+    document.getElementById('exp-eta-disp').textContent = family === 'gaussian' ? `(${eta1.toFixed(2)}, ${eta2.toFixed(2)})` : `(${eta1.toFixed(2)})`;
+    document.getElementById('exp-mu-disp').textContent = `(${data.mu_params.map(v=>v.toFixed(4)).join(', ')})`;
+    document.getElementById('exp-A').textContent = data.A.toFixed(4);
+    document.getElementById('exp-H').textContent = data.H.toFixed(4);
+  }
+
+  function drawBregman() {
+    const w = bCanvas.width, h = bCanvas.height;
+    bctx.clearRect(0, 0, w, h);
+    
+    // Draw the log-partition function A(η) for 1D case and show Bregman divergence geometrically
+    const eta1 = parseFloat(document.getElementById('exp-eta1').value);
+    const family = document.getElementById('exp-family').value;
+    
+    // Plot A(η) vs η for the selected family
+    const etaMin = -3, etaMax = 3;
+    let Afunc;
+    switch(family) {
+      case 'gaussian': Afunc = e => -e*e/(4*(-0.5)) + 0.5*Math.log(Math.PI); break; // simplified 1D view
+      case 'exponential': Afunc = e => e > 0 ? Infinity : -Math.log(-e); break;
+      case 'poisson': Afunc = e => Math.exp(e); break;
+      case 'bernoulli': Afunc = e => Math.log(1 + Math.exp(e)); break;
+    }
+    
+    let ymin = Infinity, ymax = -Infinity;
+    let points = [];
+    for (let i = 0; i < 200; i++) {
+      const e = etaMin + (i/200)*(etaMax-etaMin);
+      const a = Afunc(e);
+      if (isFinite(a) && a < 20) {
+        points.push({e, a});
+        ymin = Math.min(ymin, a);
+        ymax = Math.max(ymax, a);
+      }
+    }
+    if (ymin === ymax) { ymin -= 1; ymax += 1; }
+    const pad = (ymax - ymin) * 0.1;
+    ymin -= pad; ymax += pad;
+    
+    // Draw A(η) curve
+    bctx.strokeStyle = '#6366f1';
+    bctx.lineWidth = 2;
+    bctx.beginPath();
+    points.forEach((p, i) => {
+      const px = ((p.e - etaMin)/(etaMax-etaMin))*w;
+      const py = h - ((p.a - ymin)/(ymax-ymin))*h;
+      if (i === 0) bctx.moveTo(px, py); else bctx.lineTo(px, py);
+    });
+    bctx.stroke();
+    
+    // Mark current point and tangent
+    const A_at_eta = Afunc(eta1);
+    if (isFinite(A_at_eta)) {
+      const cpx = ((eta1 - etaMin)/(etaMax-etaMin))*w;
+      const cpy = h - ((A_at_eta - ymin)/(ymax-ymin))*h;
+      bctx.fillStyle = '#f59e0b';
+      bctx.beginPath(); bctx.arc(cpx, cpy, 5, 0, 2*Math.PI); bctx.fill();
+      
+      // Draw tangent line (gradient = μ)
+      const dA = (Afunc(eta1+0.01) - Afunc(eta1-0.01))/0.02;
+      bctx.strokeStyle = '#f59e0b88';
+      bctx.lineWidth = 1;
+      bctx.setLineDash([4,4]);
+      bctx.beginPath();
+      for (let de = -2; de <= 2; de += 0.1) {
+        const e = eta1 + de;
+        const a = A_at_eta + dA * de;
+        const px = ((e - etaMin)/(etaMax-etaMin))*w;
+        const py = h - ((a - ymin)/(ymax-ymin))*h;
+        if (de === -2) bctx.moveTo(px, py); else bctx.lineTo(px, py);
+      }
+      bctx.stroke();
+      bctx.setLineDash([]);
+    }
+    
+    bctx.fillStyle = '#aaa'; bctx.font = '11px Inter';
+    bctx.fillText('A(η) — Log-partition function (convex)', 10, 15);
+    bctx.fillText('η →', w-25, h-5);
+    bctx.fillText('Tangent slope = μ = E[T(x)]', 10, 30);
+  }
+
+  ['exp-family','exp-eta1','exp-eta2'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => { drawExpFamily(); drawBregman(); });
+  });
+  
+  drawExpFamily(); drawBregman();
+}
+
+// ===== INIT =====
+renderModule('manifold');
+</script>
+</body>
+</html>
